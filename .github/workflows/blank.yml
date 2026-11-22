@@ -1,0 +1,55 @@
+name: Ambiente VNC via Ngrok
+
+on:
+  workflow_dispatch:
+    inputs:
+      senha_runner:
+        description: "Senha para o usuário runner"
+        required: true
+        type: string
+      resolucao:
+        description: "Resolução da tela VNC"
+        required: false
+        default: "1280x720"
+        type: string
+
+jobs:
+  subir-ambiente:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configurar Senha do Usuário
+        run: |
+          echo "runner:${{ inputs.senha_runner }}" | sudo chpasswd
+          sudo usermod -aG sudo runner
+
+      - name: Instalar Servidor de Área de Trabalho e VNC
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xfce4 xfce4-goodies tightvncserver dbus-x11
+
+      - name: Configurar Ngrok
+        uses: ngrok/setup-ngrok@v3
+        with:
+          authtoken: ${{ secrets.NGROK_AUTHTOKEN }}
+
+      - name: Iniciar Servidor VNC
+        run: |
+          mkdir -p ~/.vnc
+          echo "${{ inputs.senha_runner }}" | vncpasswd -f > ~/.vnc/passwd
+          chmod 600 ~/.vnc/passwd
+          vncserver :1 -geometry "${{ inputs.resolucao }}" -depth 24
+
+      - name: Expor VNC via Ngrok (TCP)
+        run: |
+          ngrok tcp 5901 --log=stdout > ngrok.log 2>&1 &
+          sleep 3
+          cat ngrok.log
+
+      - name: Manter Sessão Ativa
+        run: |
+          echo "Ambiente iniciado. Verifique o endereço TCP do Ngrok nos logs."
+          sleep infinity
